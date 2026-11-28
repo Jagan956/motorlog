@@ -1,0 +1,46 @@
+name: motorlog
+services:
+  mongo:
+    image: mongo:8.0
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: bootstrap
+      MONGO_INITDB_ROOT_PASSWORD: "${MONGO_ROOT_PASSWORD:?Run Setup.cmd first}"
+      APP_MONGO_PASSWORD: "${APP_MONGO_PASSWORD:?Run Setup.cmd first}"
+    volumes:
+      - documents:/data/db
+      - ./ops/01-mongo.js:/docker-entrypoint-initdb.d/01-mongo.js:ro
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "quit(db.adminCommand({ping:1}).ok === 1 ? 0 : 1)"]
+      interval: 10s
+      timeout: 7s
+      retries: 15
+      start_period: 25s
+  app:
+    build: .
+    init: true
+    restart: unless-stopped
+    depends_on:
+      mongo:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${APP_PORT:-8080}:8080"
+    environment:
+      PUBLIC_ORIGIN: "http://localhost:${APP_PORT:-8080}"
+      JWT_SECRET: "${JWT_SECRET:?Run Setup.cmd first}"
+      MONGO_URI: "mongodb://motorlog:${APP_MONGO_PASSWORD:?Run Setup.cmd first}@mongo:27017/motorlog?authSource=motorlog"
+      SMTP_CONFIG: /run/secrets/motorlog-smtp.json
+    volumes:
+      - policydata:/app/data
+      - ./secrets/smtp.json:/run/secrets/motorlog-smtp.json:ro
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 20s
+      timeout: 7s
+      retries: 5
+      start_period: 25s
+volumes:
+  documents:
+  policydata:
