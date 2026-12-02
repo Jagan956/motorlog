@@ -8,7 +8,7 @@ export async function api(path, options={}) {
   try { response = await fetch('/api' + path,{...init, cache:'no-store',credentials:'same-origin'}); }
   catch (error) {
     if (error.name === 'AbortError') throw error;
-    throw new Error('Cannot connect to MotorLog. Check that Docker Desktop and the app are running.');
+    throw new Error('Cannot connect to MotorLog. Check your connection and retry.');
   }
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));

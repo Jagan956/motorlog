@@ -4,6 +4,7 @@ import { api, post, coverage } from './api.js';
 import Auth from './auth.jsx';
 import { TermForm, Documents } from './certificate.jsx';
 import { PolicyList, PolicyDetail } from './policies.jsx';
+import { Watchlist, Accuracy } from './insights.jsx';
 import Recalls from './recalls.jsx';
 
 function Workspace({user,onExit}) {
@@ -42,13 +43,14 @@ function Workspace({user,onExit}) {
     <div className="account"><span>{user.name}</span><button className="quiet" onClick={logout}>Sign out</button></div></div></header>
     <div className="wrap"><section className="mast"><div><p className="kicker">{staff?'STAFF WORKSPACE':'CUSTOMER WORKSPACE'}</p><h1>{staff?'Review desk':'Policy desk'}</h1></div>
       <span className={'connection '+(live==='Live'?'online':'')} role="status">{live}</span></section>
-      <nav className="nav" aria-label="Workspace">{[['policies','Policies'],['documents','My documents'],['recalls','U.S. recalls']].map(([k,label])=>
+      <nav className="nav" aria-label="Workspace">{[['policies','Policies'],['watch','Expiry watchlist'],['documents','My documents'],...(staff?[['accuracy','OCR accuracy']]:[]),['recalls','U.S. recalls']].map(([k,label])=>
         <button key={k} className={k===view?'active':''} aria-current={k===view?'page':undefined} onClick={()=>tab(k)}>{label}</button>)}</nav>
       {error && <p role="alert" className="error">{error} <button className="link" onClick={refresh}>Retry</button></p>}
       {message && <p className="notice" role="status">{message}</p>}
-      {view==='documents'?<Documents/>:view==='recalls'?<Recalls/>:adding?
+      {view==='documents'?<Documents/>:view==='recalls'?<Recalls/>:view==='accuracy' && staff?<Accuracy revision={policies}/>:adding?
         <TermForm title="Add an existing policy" submitLabel="Submit for review" onSubmit={submit} onCancel={()=>setAdding(false)}/>:
         policies===null?<div className="card" role="status">{error?'Waiting for a connection.':'Loading policy records…'}</div>:
+        view==='watch'?<Watchlist policies={policies} staff={staff} onOpen={id=>{tab('policies');setSelected(id);}}/>:
         active?<PolicyDetail key={active.id} record={active} staff={staff} onBack={()=>tab('policies')} onEnrol={()=>setAdding(true)} onChange={changed}/>:
         <><div className="stats">{[['Vehicles',policies.length],['Pending review',policies.filter(p=>p.requests.some(r=>r.status==='pending')).length],
           ['In term today',policies.filter(p=>coverage(p.terms)==='In term').length]].map(([label,count])=><div key={label}><span>{label}</span><strong>{count}</strong></div>)}</div>
