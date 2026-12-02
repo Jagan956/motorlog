@@ -15,7 +15,8 @@ await check('MongoDB document storage',async () => {
 await check('English neural OCR and PDF renderer',() => {
   const languages=execFileSync('tesseract',['--list-langs'],{encoding:'utf8'});
   if (!languages.split(/\s+/).includes('eng')) throw new Error('English model missing');
-  execFileSync('pdftoppm',['-v'],{stdio:'pipe'});
+  execFileSync('pdftocairo',['-v'],{stdio:'pipe'});
+  execFileSync('pdfinfo',['-v'],{stdio:'pipe'});
   execFileSync('pdftotext',['-v'],{stdio:'pipe'});
   execFileSync('python3',['-I','-c','from PIL import Image'],{stdio:'pipe'});
 });

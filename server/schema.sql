@@ -52,3 +52,25 @@ CREATE TABLE IF NOT EXISTS request_events (
   at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS request_event_id ON request_events(request_id, id);
+
+CREATE TABLE IF NOT EXISTS correction_messages (
+  id INTEGER PRIMARY KEY, request_id TEXT NOT NULL REFERENCES requests(id),
+  author_id TEXT NOT NULL REFERENCES accounts(id), kind TEXT NOT NULL CHECK(kind IN ('ask','reply')),
+  field TEXT NOT NULL, body TEXT NOT NULL, at INTEGER NOT NULL, doc_id TEXT
+);
+CREATE INDEX IF NOT EXISTS correction_request ON correction_messages(request_id,id);
+CREATE INDEX IF NOT EXISTS correction_doc ON correction_messages(doc_id);
+
+CREATE TABLE IF NOT EXISTS request_covers (
+  request_id TEXT PRIMARY KEY REFERENCES requests(id), names TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS document_deletions (
+  doc_id TEXT PRIMARY KEY, owner_id TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS ocr_reviews (
+  request_id TEXT NOT NULL REFERENCES requests(id), field TEXT NOT NULL,
+  outcome TEXT NOT NULL CHECK(outcome IN ('correct','corrected','missing')),
+  method TEXT NOT NULL, confidence TEXT NOT NULL, shape TEXT NOT NULL,
+  PRIMARY KEY(request_id,field)
+);
+CREATE INDEX IF NOT EXISTS ocr_reviews_field ON ocr_reviews(field,outcome);

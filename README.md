@@ -1,10 +1,26 @@
-# MotorLog · Vehicle insurance DBMS project for Windows
+# MotorLog · Vehicle insurance policy desk
 
-MotorLog lets a customer register with a real email address, save an existing vehicle policy, and request a renewal. A staff member reviews the certificate and records the decision. The customer's open dashboard updates as soon as that decision is saved.
+## Update your existing Render service from a Mac
 
-The first dashboard is empty. Add your own certificate to create the first record. This edition uses Indian rupees, calendar dates and an English document reader.
+Double-click `MotorLog-Updated.zip` in Finder. Open the extracted **MotorLog** folder and upload its contents to the same GitHub branch and directory that your running Render service uses. The guide walks through the browser steps. [Update MotorLog on Render](DEPLOY-RENDER.md)
 
-**To give people an HTTPS link that works while your PC is off**, open [Deploy MotorLog on Render](DEPLOY-RENDER.md). The Windows instructions below run a local copy.
+## Using the update
+
+| Task | Where to find it |
+| --- | --- |
+| Check a certificate before saving | Choose **Policies → Add existing policy** and upload the insurer-issued summary. An academic marksheet or unrecognisable document produces a warning before an upload record is created. The reader checks the contents of up to three English pages. |
+| Verify an extracted value | Choose a value under **Certificate preview**, or focus its form field. MotorLog opens the source page and highlights the words it read. Use the arrows to inspect the other pages. |
+| Remove an unused upload | Under **My documents**, choose **Delete unused upload → Confirm delete**. Submitted and historical evidence stays attached to its record. Previously saved files can also be previewed. |
+| Request and answer a correction | Staff open a pending vehicle, choose **Request a correction**, select the detail and write a question. The customer opens that vehicle to reply. **Include corrected fields or a replacement certificate** updates the same submission. Both people see the exchange live. |
+| Compare a renewal | Staff choose **Add renewed certificate** on a pending renewal. The two terms show the rupee and percentage change in premium and any uncovered days. Optionally copy the cover names from each certificate to see which covers disappear from the renewal list. Both people can see the comparison after approval. |
+| Track expiry | **Expiry watchlist** shows approved terms expiring today through day 30 in India. **Download calendar reminder** puts the expiry into a calendar with a seven-day display alert. On a Mac, open the downloaded ICS in Calendar and add the event. |
+| Monitor OCR and learn from reviews | Staff open **OCR accuracy** for correct, corrected and missing counts per field. Filter by scanned OCR or embedded PDF text. The full view includes missing fields from mixed-source files. Checking and approving all six fields records one set of labels for that submission. The model uses aggregated staff-confirmed labels, reading method, confidence band and value format. Hints appear on matching certificates when a field has at least five confirmed reads, two corrections and a sufficiently high estimated correction rate. |
+
+Older accounts, sessions, requests, terms and files keep their IDs. Historical approvals start with no training labels. On first use, the reader rechecks older uploads against the new document rules. For a flagged certificate on a pending request, staff can request a replacement and the customer can attach it to their reply.
+
+## Local Windows installation
+
+The following steps run a separate local installation.
 
 ## 1. What to have ready
 
@@ -25,11 +41,11 @@ docker compose version
 
 ## 2. Create your folder and project files
 
-Save `MotorLog-Windows.zip` in your Downloads folder. Paste these lines into **PowerShell**. The archive contains a top-level folder named `MotorLog`. Extraction creates every source file and its folders.
+Save `MotorLog-Updated.zip` in your Downloads folder. Paste these lines into **PowerShell**. The archive contains a top-level folder named `MotorLog`. Extraction creates every source file and its folders.
 
 ```powershell
 New-Item -ItemType Directory -Force "$HOME\Projects" | Out-Null
-Expand-Archive -LiteralPath "$HOME\Downloads\MotorLog-Windows.zip" -DestinationPath "$HOME\Projects"
+Expand-Archive -LiteralPath "$HOME\Downloads\MotorLog-Updated.zip" -DestinationPath "$HOME\Projects"
 Set-Location "$HOME\Projects\MotorLog"
 Get-ChildItem
 ```
@@ -87,9 +103,9 @@ After verification, Express signs an eight-hour JWT and sets it in an HTTP-only 
 
 | Who | Action | What you should see |
 | --- | --- | --- |
-| Customer | Click **Add existing policy** and upload the insurer-issued certificate. | The reader shows the filename, the reading method and any fields it recognised. |
+| Customer | Click **Add existing policy** and upload the insurer-issued certificate. | The reader checks the document type and shows a preview with selectable extracted fields. |
 | Customer | Compare registration, insurer, policy number, premium, start date and end date with the document. Correct or fill missing values. Tick the confirmation and submit. | The vehicle displays **Pending review**. It appears in the staff window automatically. |
-| Staff | Open the vehicle and download the submitted certificate. Check that it matches the customer, vehicle and entered details. Choose **Review for approval → Confirm approval**, or **Decline request** and enter the reason. | The customer sees the decision and reviewer. Approval adds the first recorded term. Decline preserves the reason and lets the customer resubmit. |
+| Staff | Open the vehicle and preview the submitted certificate. Check that it matches the customer, vehicle and entered details. Choose **Review for approval → Confirm approval**, or **Decline request** and enter the reason. | The customer sees the decision and reviewer. Approval adds the first recorded term. Decline preserves the reason and lets the customer resubmit. |
 | Customer | For an approved vehicle, click **Request renewal**. | A new pending request appears. The previously recorded dates and premium remain visible during review. |
 | Staff | Once the insurer issues the renewal, open the request and click **Add renewed certificate**. Upload that document, verify its terms and choose **Approve and record renewal**. | Both the original and renewed terms appear in history, with their actual premiums and files. |
 
@@ -103,11 +119,11 @@ If you have one genuine certificate, you can demonstrate everything through the 
 | --- | --- |
 | Policy and renewal records | Values originate in your documents and confirmed forms. SQLite commits a staff decision, its audit event and any new term together. |
 | Live dashboards | One Express process sends a server-sent event to the owner and signed-in staff after commit. React re-reads SQLite. Reconnecting triggers a fresh read, and a 30-second background refresh recovers missed updates. |
-| ML document reading | A local pretrained Tesseract LSTM neural network recognises English text in images and scanned PDFs. Poppler first reads embedded PDF text where available. If all six labelled values are present there, the app uses them directly. Otherwise it also runs OCR. |
-| Field suggestions | Python identifies labels, Indian registration formats, amounts and dates in the recognised text. Those extraction rules are distinct from the trained recognition model. An unreadable field stays blank for the user to fill. The model runs locally and requires no AI subscription or training dataset. |
+| ML document reading | A local pretrained Tesseract LSTM neural network recognises English text in images and scanned PDFs. Poppler locates words in embedded PDF text. The reader uses OCR for scanned pages and for pages whose text layer is insufficient. |
+| Field suggestions | Python identifies labels, Indian registration formats, amounts and dates in the recognised text. Those extraction rules are distinct from the trained recognition model. An unreadable field stays blank for the user to fill. The reader runs inside the app container. The separate review-hint model learns from verified approvals in the policy database. |
 | Public live data | **U.S. recalls** sends the make, model and model year you type to the official NHTSA API at search time. It displays the source response link and time checked. A provider failure displays an error. The lookup is optional and independent of the Indian policy workflow. |
 
-OCR reads page one. If the insurance summary starts later in a PDF, use an image of that page in the reader and ensure staff have the complete required evidence. OCR can confuse characters such as O and 0. Follow the printed date order carefully. Numeric non-ISO suggestions use day/month/year. A clear photo of a policy summary lets you demonstrate actual neural inference on the first run. [Tesseract neural engine](https://tesseract-ocr.github.io/tessdoc/Command-Line-Usage.html) · [NHTSA dataset and API](https://www.nhtsa.gov/nhtsa-datasets-and-apis)
+The reader examines up to the first three pages. All pages are available for preview and download. If the policy details are later in a PDF, upload a readable copy with the insurer’s summary at the front. OCR can confuse characters such as O and 0. Follow the printed date order carefully. Numeric non-ISO suggestions use day/month/year. A clear photo of a policy summary lets you demonstrate actual neural inference on the first run. [Tesseract neural engine](https://tesseract-ocr.github.io/tessdoc/Command-Line-Usage.html) · [NHTSA dataset and API](https://www.nhtsa.gov/nhtsa-datasets-and-apis)
 
 ## 8. Learn the code from scratch
 

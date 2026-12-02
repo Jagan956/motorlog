@@ -5,11 +5,13 @@ import { settings } from './config.mjs';
 import { connectDatabase, addStaff } from './database.mjs';
 import { Problem, requireValue } from './validation.mjs';
 import { startChallenge, verifyChallenge, limit, sessionUser, sweepAuth, SESSION_LIFE } from './otp-store.mjs';
-import { documentStore, documentRoutes, requireOwned, requireNewCertificate } from './documents.mjs';
+import { documentStore, documentRoutes, requireNewCertificate } from './documents.mjs';
 import { mailTransport } from './mail.mjs';
-import { enrol, requestRenewal, requestForReview, decide, dashboard } from './policies.mjs';
+import { enrol, requestRenewal, requestForReview, decide, dashboard, correction } from './policies.mjs';
 import { liveUpdates } from './live.mjs';
 import { lookupRecalls } from './recalls.mjs';
+import { accuracy, reviewCounts } from './learning.mjs';
+import { reminder } from './reminders.mjs';
 import { isIP } from 'node:net';
 
 const cfg = settings();
@@ -91,14 +93,14 @@ app.post('/api/auth/logout',async (req,res) => {
 });
 app.get('/api/dashboard',auth,async (req,res) => res.json({policies:await dashboard(db,req.user)}));
 app.get('/api/events',auth,live.subscribe);
-documentRoutes(app,auth,db,docs.files,express,rate('upload',24,3600_000,actor),cfg.hosted ? 1 : 2);
+const reader = documentRoutes(app,auth,db,docs.files,express,rate('upload',24,3600_000,actor),cfg.hosted ? 1 : 2);
 function finish(res,change,code) {
   live.publish(change.ownerId);
   res.status(code).json({policyId:change.policyId,requestId:change.requestId});
 }
 app.post('/api/policies',auth,async (req,res) => {
   requireValue(req.user.role === 'customer',403,'Customer access required.');
-  await requireOwned(docs.files,req.user,req.body?.docId);
+  await reader.eligible(req.user,req.body?.docId);
   finish(res,await enrol(db,req.user,req.body),201);
 });
 app.post('/api/policies/:id/renewals',auth,async (req,res) => {
@@ -106,10 +108,31 @@ app.post('/api/policies/:id/renewals',auth,async (req,res) => {
 });
 app.post('/api/requests/:id/decision',auth,async (req,res) => {
   const r = await requestForReview(db,req.user,req.params.id);
-  if (req.body?.status === 'approved' && r.kind === 'renewal') {
-    await requireNewCertificate(docs.files,db,req.user,req.body?.docId,r.policy_id);
+  let certificate;
+  if (req.body?.status === 'approved') {
+    const id = req.body.docId || r.doc_id;
+    if (r.kind === 'enrolment') requireValue(id === r.doc_id,409,'Review the certificate attached to this request.');
+    certificate = await reader.eligible(req.user,id,id === r.doc_id);
+    if (r.kind === 'renewal') await requireNewCertificate(docs.files,db,certificate,r.policy_id);
   }
-  finish(res,await decide(db,req.user,r.id,req.body),200);
+  finish(res,await decide(db,req.user,r.id,req.body,certificate),200);
+});
+app.post('/api/requests/:id/corrections',auth,async (req,res) => {
+  const fields = req.body?.fields;
+  if (fields) {
+    requireValue(req.user.role === 'customer',403,'Only the customer can submit corrected details here.');
+    await reader.eligible(req.user,fields.docId);
+  }
+  finish(res,await correction(db,req.user,req.params.id,req.body),201);
+});
+app.get('/api/review/accuracy',auth,async (req,res) => {
+  requireValue(req.user.role === 'staff',403,'Staff access required.');
+  const rows = await reviewCounts(db);
+  res.json({fields:accuracy(rows),ocr:accuracy(rows,'ocr'),pdf:accuracy(rows,'pdf')});
+});
+app.get('/api/terms/:id/reminder.ics',auth,async (req,res) => {
+  const ics = await reminder(db,req.user,req.params.id);
+  res.attachment('motorlog-'+req.params.id+'-expiry.ics').type('text/calendar; charset=utf-8').send(ics);
 });
 app.get('/api/recalls',auth,rate('recalls',30,600_000,actor),async (req,res) => {
   res.json(await lookupRecalls(req.query));

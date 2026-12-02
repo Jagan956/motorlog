@@ -1,12 +1,25 @@
-# A free interview link for MotorLog
+# Update MotorLog on your existing free Render service
 
-Start here if the project is a ZIP on your Windows PC. Your goal is a public HTTPS link that opens on another computer or phone while your own PC is off. Visitors can register as customers and verify their own email. Staff review is restricted to a separately provisioned account.
+## Deploy from a Mac browser
 
-Use a fresh copy of this archive for upload. It contains source code and configuration templates. Your local Windows databases and certificates stay on your PC. The hosted copy starts empty and accepts genuine submissions.
+1. In Finder, double-click **MotorLog-Updated.zip** and open the extracted **MotorLog** folder. You should see **Dockerfile**, **render.yaml**, **package.json**, **package-lock.json**, and folders including **client**, **server** and **worker**.
+2. Open your current Render web service. Its **Settings** show the connected GitHub repository, branch and any configured root directory. Open that branch on GitHub and navigate to the folder where the current MotorLog **Dockerfile** lives.
+3. Choose **Add file → Upload files**. Drag the **contents inside MotorLog** onto the upload area. On the upload screen, check that the paths match the existing ones, for example **server/main.mjs** and **client/main.jsx**. Commit the changes to the connected branch. If the branch requires a pull request, commit to a branch and merge the pull request in GitHub. [GitHub browser uploads](https://docs.github.com/en/repositories/working-with-files/managing-files/adding-a-file-to-a-repository)
+4. Open the existing service’s **Events** page in Render and look for that commit. With auto-deploy enabled, the build starts after the commit reaches the linked branch. Otherwise choose **Manual Deploy → Deploy latest commit**. Wait for **Live** and open your normal MotorLog URL. [Render deployments](https://render.com/docs/deploys)
+5. Sign in with your usual customer or staff email. **My documents** opens your existing uploads, and **Expiry watchlist** uses your recorded terms. To check the reported issue, try a marksheet under **Add existing policy**. The warning should appear before the file is saved. A genuine policy lets you select a field and see its location on the page.
+
+This update uses the service’s current free Docker configuration, OTP sender, signing key, staff email, Turso database and MongoDB Atlas collection. The first start creates the additional SQL tables and indexes. Existing records are upgraded in place. The deployment needs no new environment variables or paid services.
+
+## First-time installation reference
+
+The following reference is for setting up a separate installation from scratch.
+
+<details>
+<summary>First-time Render setup</summary>
 
 ## 1. Put the project on GitHub
 
-1. In Windows File Explorer, right-click `MotorLog-Render-Free.zip` and choose **Extract All**. Open the inner **MotorLog** folder. You should see `render.yaml` alongside `Dockerfile` and `package.json`.
+1. In Windows File Explorer, right-click `MotorLog-Updated.zip` and choose **Extract All**. Open the inner **MotorLog** folder. You should see `render.yaml` alongside `Dockerfile` and `package.json`.
 2. Sign into GitHub and create an empty **private** repository named `motorlog-interview`. Leave its optional README, license and .gitignore unchecked. [Create a GitHub repository](https://github.com/new)
 3. On the empty repository page, click **uploading an existing file**. Drag the **contents** of the extracted MotorLog folder onto the page. Include the source folders, configuration files and the supplied `.gitignore` and `.dockerignore`. Commit the upload. Use the fresh archive so that private `.env` and `secrets` files from a Windows setup are never uploaded. GitHub's browser uploader directly uploads the selected files.
 4. At the top level on GitHub, confirm you see `render.yaml`, `Dockerfile`, `package.json`, `server` and `deploy`. If everything sits under a single MotorLog directory, use `MotorLog/render.yaml` as the Blueprint path **and** add `rootDir: MotorLog` to the service entry in that YAML. The simplest setup places the files at the repository root.
@@ -77,3 +90,5 @@ The hosted staff account is provisioned at startup, so setup works on Render Fre
 | You demo again after a long break | Visit `/api/health` and do one real login in advance. Resume an inactive database in its provider dashboard if needed. |
 
 The tests run offline using isolated records and a mail-relay test harness. Real email delivery, cloud credentials and the public URL are verified by the steps above.
+
+</details>
