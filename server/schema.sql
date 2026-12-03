@@ -42,7 +42,7 @@ CREATE TABLE IF NOT EXISTS terms (
   request_id TEXT NOT NULL UNIQUE REFERENCES requests(id), insurer TEXT NOT NULL,
   number TEXT NOT NULL, starts TEXT NOT NULL, ends TEXT NOT NULL CHECK(ends>=starts),
   paise INTEGER NOT NULL CHECK(paise>=0), doc_id TEXT NOT NULL,
-  UNIQUE(policy_id, ends), UNIQUE(policy_id, doc_id)
+  UNIQUE(policy_id, doc_id)
 );
 CREATE INDEX IF NOT EXISTS term_doc ON terms(doc_id);
 CREATE TABLE IF NOT EXISTS request_events (
@@ -74,3 +74,51 @@ CREATE TABLE IF NOT EXISTS ocr_reviews (
   PRIMARY KEY(request_id,field)
 );
 CREATE INDEX IF NOT EXISTS ocr_reviews_field ON ocr_reviews(field,outcome);
+
+CREATE TABLE IF NOT EXISTS cover_periods (
+  request_id TEXT NOT NULL REFERENCES requests(id), kind TEXT NOT NULL,
+  starts TEXT NOT NULL, ends TEXT NOT NULL CHECK(ends>=starts), evidence TEXT NOT NULL,
+  PRIMARY KEY(request_id, kind)
+);
+CREATE TABLE IF NOT EXISTS policy_drafts (
+  id TEXT PRIMARY KEY, owner_id TEXT NOT NULL REFERENCES accounts(id), doc_id TEXT NOT NULL,
+  fields TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 1, updated_at INTEGER NOT NULL,
+  request_id TEXT UNIQUE REFERENCES requests(id)
+);
+CREATE INDEX IF NOT EXISTS drafts_owner ON policy_drafts(owner_id,updated_at);
+CREATE TABLE IF NOT EXISTS fleets (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS fleet_members (
+  fleet_id TEXT NOT NULL REFERENCES fleets(id), user_id TEXT NOT NULL REFERENCES accounts(id),
+  role TEXT NOT NULL CHECK(role IN ('manager','reviewer')), PRIMARY KEY(fleet_id,user_id)
+);
+CREATE INDEX IF NOT EXISTS member_fleets ON fleet_members(user_id);
+CREATE TABLE IF NOT EXISTS fleet_invites (
+  fleet_id TEXT NOT NULL REFERENCES fleets(id), email TEXT NOT NULL COLLATE NOCASE,
+  PRIMARY KEY(fleet_id,email)
+);
+CREATE TABLE IF NOT EXISTS fleet_vehicles (
+  policy_id TEXT PRIMARY KEY REFERENCES policies(id), fleet_id TEXT NOT NULL REFERENCES fleets(id)
+);
+CREATE INDEX IF NOT EXISTS fleet_vehicle_list ON fleet_vehicles(fleet_id);
+CREATE TABLE IF NOT EXISTS fleet_assignments (
+  request_id TEXT PRIMARY KEY REFERENCES requests(id), user_id TEXT NOT NULL REFERENCES accounts(id),
+  assigned_by TEXT NOT NULL REFERENCES accounts(id), assigned_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS evaluation_sets (
+  fingerprint TEXT PRIMARY KEY, partition TEXT NOT NULL CHECK(partition IN ('development','holdout'))
+);
+CREATE TABLE IF NOT EXISTS evaluation_runs (
+  id TEXT PRIMARY KEY, title TEXT NOT NULL, partition TEXT NOT NULL, model TEXT NOT NULL,
+  reader_version TEXT NOT NULL, created_at INTEGER NOT NULL, published_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS evaluation_cases (
+  run_id TEXT NOT NULL REFERENCES evaluation_runs(id), fingerprint TEXT NOT NULL REFERENCES evaluation_sets(fingerprint),
+  label TEXT NOT NULL, accepted INTEGER NOT NULL, field_counts TEXT NOT NULL,
+  PRIMARY KEY(run_id,fingerprint)
+);
+CREATE TABLE IF NOT EXISTS review_fingerprints (
+  request_id TEXT PRIMARY KEY REFERENCES requests(id), fingerprint TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS review_fingerprint ON review_fingerprints(fingerprint);

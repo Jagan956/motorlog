@@ -1,5 +1,20 @@
 # Update MotorLog on your existing free Render service
 
+## Update from a GitHub Codespaces terminal
+
+1. Double-click **MotorLog-Updated.zip** in Finder. Open the outer folder and locate **MotorLog-Update.bundle** beside the **MotorLog** source folder.
+2. In the existing MotorLog GitHub Codespace, upload that one bundle into the repository folder containing **Dockerfile**. Open its browser terminal. The bundle contains the tested update based on the project's main branch.
+3. Paste these commands together. They verify the bundle and push its commit to the existing repository's main branch. The push checks for newer conflicting history.
+
+```bash
+git fetch origin main &&
+git bundle verify ./MotorLog-Update.bundle &&
+git fetch ./MotorLog-Update.bundle refs/heads/motorlog-coverage-fleets &&
+git push origin FETCH_HEAD:refs/heads/main
+```
+
+If GitHub protects main or reports a non-fast-forward update, fetch the bundle as above, push it to a feature branch with `git push origin FETCH_HEAD:refs/heads/motorlog-coverage-fleets`, and open a pull request into main. Review and merge it in GitHub. Your existing service deploys the connected branch. In Render, open **Events** to check the commit. If automatic deploys are off, use **Manual Deploy → Deploy latest commit**.
+
 ## Deploy from a Mac browser
 
 1. In Finder, double-click **MotorLog-Updated.zip** and open the extracted **MotorLog** folder. You should see **Dockerfile**, **render.yaml**, **package.json**, **package-lock.json**, and folders including **client**, **server** and **worker**.
@@ -8,7 +23,7 @@
 4. Open the existing service’s **Events** page in Render and look for that commit. With auto-deploy enabled, the build starts after the commit reaches the linked branch. Otherwise choose **Manual Deploy → Deploy latest commit**. Wait for **Live** and open your normal MotorLog URL. [Render deployments](https://render.com/docs/deploys)
 5. Sign in with your usual customer or staff email. **My documents** opens your existing uploads, and **Expiry watchlist** uses your recorded terms. To check the reported issue, try a marksheet under **Add existing policy**. The warning should appear before the file is saved. A genuine policy lets you select a field and see its location on the page.
 
-This update uses the service’s current free Docker configuration, OTP sender, signing key, staff email, Turso database and MongoDB Atlas collection. The first start creates the additional SQL tables and indexes. Existing records are upgraded in place. The deployment needs no new environment variables or paid services.
+This update uses the service’s current free Docker configuration, OTP sender, signing key, staff email, Turso database and MongoDB Atlas collection. The first start adds SQL tables and indexes, updates the old end-date constraint for separate covers, and permits a MongoDB collection for searchable certificate pages. Existing records are upgraded in place. The deployment needs no new environment variables or paid services.
 
 ## First-time installation reference
 
@@ -73,7 +88,7 @@ The free service uses included monthly usage. With no payment method on the work
 
 1. On a phone using mobile data or on a different PC, open the actual `https://…onrender.com` web service URL from your dashboard. Visitors only need a browser and an email inbox.
 2. In a normal browser, choose **Create account** with your customer email. Enter the OTP that arrives in that inbox. Upload a real certificate you have permission to use, check its extracted fields and click **Submit for review**. A copy with sensitive personal details redacted can be used for your interview.
-3. In a private browser window, choose **Sign in** using `STAFF_EMAIL`. Enter its own OTP and approve the request. The original browser should update without a manual refresh. Only the customer who owns a record and authorised staff can view its submitted evidence.
+3. In a private browser window, choose **Sign in** using `STAFF_EMAIL`. Enter its own OTP and approve the request. The original browser should update without a manual refresh. Personal submissions are visible to their owner and authorised staff. Company records are visible to the vehicle owner and members of its fleet.
 4. Share the working **Render HTTPS URL** with your interviewer. The service can sleep after 15 idle minutes and may take around a minute to wake up. Open it a few minutes before the interview. Your Windows PC can stay off. [Render spin-down behaviour](https://render.com/docs/free)
 
 The hosted staff account is provisioned at startup, so setup works on Render Free without an interactive server shell. A renewal approval still requires a new insurer-issued certificate. Existing local data is separate from this hosted database.

@@ -32,6 +32,7 @@ export function currentDate() {
 }
 export function coverage(terms) {
   const today = currentDate();
+  terms=terms.flatMap(t=>t.periods?.length?t.periods:[t]);
   if (terms.some(t => t.starts <= today && t.ends >= today)) return 'In term';
   if (terms.some(t => t.starts > today)) return 'Upcoming';
   return terms.length ? 'Expired' : 'Awaiting record';

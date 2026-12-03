@@ -2,7 +2,7 @@ import { requireValue } from './validation.mjs';
 
 export const reviewFields = ['plate','insurer','number','starts','ends','premium'];
 
-function comparable(field, value) {
+export function comparable(field, value) {
   const text = String(value ?? '').trim().normalize('NFKC');
   if (field === 'premium') {
     const amount = text.replaceAll(',', '');
@@ -36,8 +36,9 @@ export async function recordReview(tx, id, analysis, confirmed) {
   }
 }
 
-export function reviewCounts(db) {
-  return db.all(`SELECT field,outcome,method,confidence,shape,count(*) n FROM ocr_reviews
+export function reviewCounts(db,trainingOnly=false) {
+  return db.all(`SELECT field,outcome,method,confidence,shape,count(*) n FROM ocr_reviews o
+    ${trainingOnly ? "WHERE NOT EXISTS (SELECT 1 FROM review_fingerprints f JOIN evaluation_sets s ON s.fingerprint=f.fingerprint WHERE f.request_id=o.request_id AND s.partition='holdout')" : ''}
     GROUP BY field,outcome,method,confidence,shape`);
 }
 

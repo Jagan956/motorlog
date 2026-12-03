@@ -34,6 +34,10 @@ export function liveUpdates(db) {
         c.res.write('event: changed\ndata: {}\n\n');
       }
     },
+    publishTo(ids) {
+      const members=new Set(ids);
+      for(const c of clients) if(members.has(c.user.id)) c.res.write('event: changed\ndata: {}\n\n');
+    },
     signOut(sid) {
       for (const c of clients) if (c.sid === sid) { c.res.write('event: expired\ndata: {}\n\n'); forget(c); }
     },

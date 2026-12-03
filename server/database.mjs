@@ -5,10 +5,25 @@ import { randomUUID } from 'node:crypto';
 import { clean, emailAddress, requireValue } from './validation.mjs';
 
 const schema = readFileSync(new URL('./schema.sql', import.meta.url), 'utf8');
+// Earlier releases enforced one end date per vehicle. Independent covers can end together.
+const termsDefinition = schema.match(/CREATE TABLE IF NOT EXISTS terms \([\s\S]*?\n\);/)[0];
+const legacyEnds = sql => /UNIQUE\s*\(\s*policy_id\s*,\s*ends\s*\)/i.test(sql || '');
+const migrateTerms = [
+  'ALTER TABLE terms RENAME TO motorlog_previous_terms',termsDefinition,
+  'INSERT INTO terms(id,policy_id,request_id,insurer,number,starts,ends,paise,doc_id) SELECT id,policy_id,request_id,insurer,number,starts,ends,paise,doc_id FROM motorlog_previous_terms',
+  'DROP TABLE motorlog_previous_terms','CREATE INDEX IF NOT EXISTS term_doc ON terms(doc_id)'
+];
 export function openDatabase(path) {
   if (path !== ':memory:') mkdirSync(dirname(path), {recursive:true});
   const connection = new DatabaseSync(path);
   connection.exec(schema);
+  connection.exec('BEGIN IMMEDIATE');
+  try {
+    if (legacyEnds(connection.prepare("SELECT sql FROM sqlite_master WHERE name='terms'").get()?.sql)) {
+      for (const sql of migrateTerms) connection.exec(sql);
+    }
+    connection.exec('COMMIT');
+  } catch(error) { connection.exec('ROLLBACK'); connection.close(); throw error; }
   const query = {
     get:(sql,...args)=>connection.prepare(sql).get(...args),
     all:(sql,...args)=>connection.prepare(sql).all(...args),
@@ -49,6 +64,15 @@ export async function openRemoteDatabase(client) {
   const definitions = schema.split(';').map(s=>s.trim()).filter(s=>s && !s.startsWith('PRAGMA'));
   try {
     await client.batch(definitions,'write');
+    const migration=await client.transaction('write');
+    try {
+      const q=remoteQueries(migration);
+      if(legacyEnds((await q.get("SELECT sql FROM sqlite_master WHERE name='terms'"))?.sql)) {
+        for(const sql of migrateTerms) await q.run(sql);
+      }
+      await migration.commit();
+    } catch(error) { if(!migration.closed) await migration.rollback(); throw error; }
+    finally { migration.close(); }
     return {
       ...remoteQueries(client),
       async transaction(work,mode='write') {

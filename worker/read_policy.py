@@ -73,14 +73,14 @@ def picture(source, page, folder, scale):
         return oriented.convert("RGB")
 
 
-def pdf_lines(source, pages):
+def pdf_lines(source, pages, first=1):
     # Word coordinates follow the displayed rotation. Poppler reports the page
     # dimensions before rotation, so a quarter-turn exchanges the two axes.
-    info = run(["pdfinfo", "-box", "-f", "1", "-l", str(pages), str(source)], 6)
+    info = run(["pdfinfo", "-box", "-f", str(first), "-l", str(pages), str(source)], 6)
     rotated = {int(p) for p, rot in re.findall(rb"Page\s+(\d+)\s+rot:\s+(-?\d+)", info.stdout)
                if int(rot) % 180}
     output = source.with_suffix(".xhtml")
-    result = run(["pdftotext", "-cropbox", "-bbox-layout", "-f", "1", "-l", str(pages),
+    result = run(["pdftotext", "-cropbox", "-bbox-layout", "-f", str(first), "-l", str(pages),
                   "-enc", "UTF-8", str(source), str(output)], 8)
     if result.returncode or not output.exists() or output.stat().st_size > 3500000:
         return {}
@@ -89,7 +89,7 @@ def pdf_lines(source, pages):
     except ET.ParseError:
         return {}
     found = {}
-    for index, element in enumerate(root.findall(".//{*}page"), 1):
+    for index, element in enumerate(root.findall(".//{*}page"), first):
         width, height = float(element.get("width")), float(element.get("height"))
         if index in rotated:
             width, height = height, width
@@ -162,6 +162,57 @@ SCHOOL = [r"\b(?:class|standard|grade)\s*(?:xii|12(?:th)?|xi|10(?:th)?|x)\b",
           r"\b(?:marks obtained|maximum marks|total marks|grade points?|scholastic|passed|examination)\b"]
 
 
+def word_box(words):
+    bounds = [w[1] for w in words]
+    left, top, right, bottom = [max(0, min(1, op(b[i] for b in bounds))) for i, op in
+                                enumerate((min, min, max, max))]
+    return [round(n, 6) for n in (left, top, max(0, right-left), max(0, bottom-top))]
+
+
+COVER_LABELS = {"own_damage": r"\b(?:own[ -]damage|OD cover)\b",
+                "third_party": r"\b(?:third[ -]party|act liability|TP cover)\b",
+                "personal_accident": r"\bpersonal accident\b"}
+
+
+def cover_dates(lines, page):
+    result = []
+    for words in lines:
+        text = " ".join(w[0] for w in words)
+        kinds = [k for k, pattern in COVER_LABELS.items() if re.search(pattern, text, re.I)]
+        dates = list(re.finditer(DATE, text, re.I))
+        if len(kinds) != 1 or len(dates) != 2:
+            continue
+        row = {"kind": kinds[0], "evidence": {}}
+        for key, match in zip(("starts", "ends"), dates):
+            row[key] = iso_date(match[1])
+            offset, selected = 0, []
+            for word in words:
+                if offset < match.end() and offset + len(word[0]) > match.start():
+                    selected.append(word)
+                offset += len(word[0]) + 1
+            if selected:
+                row["evidence"][key] = {"page": page, "box": word_box(selected)}
+        if row["starts"] and row["ends"] and row["starts"] <= row["ends"]:
+            result.append(row)
+    return result
+
+
+def indexed_page(source, page, folder, total):
+    lines = pdf_lines(source, page, page).get(page, []) if isinstance(source, Path) else []
+    if sum(len(w[0]) for line in lines for w in line) < 45:
+        scanned = image_lines(source, page, folder)
+        existing = {" ".join(w[0] for w in line).casefold() for line in lines}
+        lines += [line for line in scanned if " ".join(w[0] for w in line).casefold() not in existing]
+    passages = []
+    for line in lines:
+        for start in range(0, len(line), 32):
+            chunk = line[start:start+32]
+            box = word_box(chunk)
+            if box[2] and box[3]:
+                passages.append({"text": " ".join(w[0] for w in chunk)[:700], "box": box})
+    return {"page": page, "total": total, "lines": passages[:400], "truncated": len(passages) > 400}
+
+
 def inspect(lines, index, method):
     text_lines, fields, anchors = [], {}, {}
     for words in lines:
@@ -215,7 +266,7 @@ def classify(text, fields):
                 and (fields or (policy and detail)))
 
 
-def process(raw, preview=None):
+def process(raw, preview=None, index_page=None):
     if not raw or len(raw) > MAX_BYTES:
         raise DocumentError("Choose a document of up to 6 MiB.")
     with tempfile.TemporaryDirectory(prefix="motorlog-") as tmp:
@@ -227,6 +278,10 @@ def process(raw, preview=None):
             total = page_count(source)
         elif not raw.startswith((b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff")):
             raise DocumentError("Choose a PDF, PNG or JPEG.")
+        if index_page is not None:
+            if not 1 <= index_page <= total:
+                raise DocumentError("Page outside this certificate.")
+            return indexed_page(source, index_page, folder, total)
         if preview is not None:
             if preview < 1 or preview > total:
                 raise DocumentError("Page outside this certificate.")
@@ -237,17 +292,21 @@ def process(raw, preview=None):
         count = min(total, READ_PAGES)
         digital = pdf_lines(source, count) if isinstance(source, Path) else {}
         texts, fields, anchors, methods = [], {}, {}, set()
+        periods = {}
         for page in range(1, count + 1):
             lines = digital.get(page, [])
             text, values, locations = inspect(lines, page, "PDF text")
             if text.strip():
                 methods.add("PDF text")
+            page_periods = cover_dates(lines, page)
             if academic(text):
                 texts.append(text)
                 break
             if len(text.strip()) < 45 or (page == 1 and not values and not classify(text, values)):
                 try:
-                    scanned = inspect(image_lines(source, page, folder), page, "OCR")
+                    scanned_lines = image_lines(source, page, folder)
+                    scanned = inspect(scanned_lines, page, "OCR")
+                    page_periods += cover_dates(scanned_lines, page)
                     methods.add("OCR")
                     text += " " + scanned[0]
                     values = {**scanned[1], **values}
@@ -256,6 +315,8 @@ def process(raw, preview=None):
                     if not text.strip() and page == 1:
                         raise DocumentError("Reading timed out. Upload a clear image of the motor policy summary.")
             texts.append(text)
+            for row in page_periods:
+                periods.setdefault(row["kind"], row)
             for key in values:
                 if key not in fields:
                     fields[key], anchors[key] = values[key], locations[key]
@@ -273,14 +334,15 @@ def process(raw, preview=None):
         return {"version": VERSION, "eligible": eligible, "state": "suggested" if eligible else "flagged",
                 "method": " + ".join(sorted(methods)) or "Document reader", "methods": sorted(methods), "pageCount": total,
                 "pagesRead": len(texts), "fields": fields if eligible else {}, "anchors": anchors if eligible else {},
-                "message": message}
+                "message": message, "periods": list(periods.values()) if eligible else []}
 
 
 if __name__ == "__main__":
     limit_resources()
     preview = int(sys.argv[2]) if len(sys.argv) == 3 and sys.argv[1] == "--preview" else None
+    index_page = int(sys.argv[2]) if len(sys.argv) == 3 and sys.argv[1] == "--index-page" else None
     try:
-        result = process(sys.stdin.buffer.read(MAX_BYTES + 1), preview)
+        result = process(sys.stdin.buffer.read(MAX_BYTES + 1), preview, index_page)
         if preview is None:
             print(json.dumps(result))
         else:

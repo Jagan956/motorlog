@@ -32,3 +32,12 @@ textarea:focus-visible{outline:3px solid #b36f11;outline-offset:3px}
 
 .score-filter{max-width:300px;margin:14px 0}
 .thread li p{white-space:pre-wrap}
+
+.workspace-tools,.cover-editor,.passage-search,.cover-timeline{display:grid;gap:14px}
+.workspace-tools details,.cover-editor,.cover-timeline,.passage-search{border:1px solid var(--line);border-radius:7px;padding:14px}
+.workspace-tools details> :not(summary){margin-top:12px}.workspace-tools summary{font-weight:650;cursor:pointer}
+.workspace-tools .stats{margin:0}.workspace-tools .stats strong{font-size:1.4rem}
+.inline-form,.cover-fields{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap}.inline-form>label,.cover-fields>div{flex:1;min-width:150px}
+.cover-editor{min-width:0}.cover-editor legend{font-weight:700;padding:0 5px}.cover-row+.cover-row{border-top:1px solid var(--line);padding-top:10px}
+.cover-fields{margin:8px 0}.cover-fields button{font-size:.85rem}.cover-timeline{margin:12px 0;background:#f3f6ed}.paper.marking{cursor:crosshair;touch-action:none;user-select:none}
+.passage-search{background:white}.passage-search ul{padding-left:18px;margin:0}.passage-search li+li{margin-top:6px}.nav{flex-wrap:wrap}

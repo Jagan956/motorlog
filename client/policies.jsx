@@ -1,5 +1,7 @@
+import {PeriodList} from './covers.jsx';
+import {coverLabel,coverSummary} from './term-math.mjs';
 import { useState } from 'react';
-import { post, coverage, dateLabel, timeLabel, money } from './api.js';
+import { post, coverage, currentDate,dateLabel, timeLabel, money } from './api.js';
 import { FileLink, SavedPreview, TermForm } from './certificate.jsx';
 import { CalendarLink, Comparison, fieldLabels } from './insights.jsx';
 
@@ -9,13 +11,16 @@ const waiting = r=>r?.messages?.at(-1)?.kind==='ask';
 const pendingFor = p=>p.requests.find(r=>r.status==='pending');
 
 function Evidence({term,recorded=false}) {
+  const [jump,setJump]=useState(null);
   return <div className="evidence"><dl>
     <div><dt>Insurer</dt><dd>{term.insurer}</dd></div><div><dt>Policy number</dt><dd>{term.number}</dd></div>
     <div><dt>Coverage period</dt><dd>{dateLabel(term.starts)} – {dateLabel(term.ends)}</dd></div>
     <div><dt>Total premium</dt><dd>{money(term.paise)}</dd></div>
     {term.covers?.length>0 && <div><dt>Listed covers</dt><dd>{term.covers.join(', ')}</dd></div>}
-  </dl><div className="actions"><FileLink id={term.doc_id}/>{recorded && <CalendarLink id={term.id}/>}</div>
-    <SavedPreview id={term.doc_id}/></div>;
+  </dl>{term.periods?.length?<PeriodList periods={term.periods} onLocate={anchor=>setJump({...anchor})}
+    calendar={recorded?kind=><CalendarLink id={term.id} kind={kind}/>:null}/>:<small>Only whole-policy dates are recorded for this certificate.</small>}
+    <div className="actions"><FileLink id={term.doc_id}/>{recorded && !term.periods?.length && <CalendarLink id={term.id}/>}</div>
+    <SavedPreview id={term.doc_id} jump={jump}/></div>;
 }
 
 function Thread({messages}) {
@@ -46,7 +51,7 @@ function Conversation({record,request,staff,onChange}) {
     {!staff && awaiting && !edit && <button className="link" onClick={()=>setEdit(true)}>Include corrected fields or a replacement certificate</button>}
     {!staff && awaiting && edit ?
       <TermForm title="Reply with corrected details" submitLabel="Send corrected details" vehicle={record.plate} initial={request}
-        previous={request.kind==='renewal'?record.terms[0]:null} onSubmit={send} onCancel={()=>setEdit(false)}>{messageInput}</TermForm> :
+        previous={request.kind==='renewal'?record.terms[0]:null} history={record.terms} onSubmit={send} onCancel={()=>setEdit(false)}>{messageInput}</TermForm> :
       ((staff && open && !awaiting) || (!staff && awaiting)) && <form className="stack" onSubmit={submit}>
         {staff && <label>Detail to correct<select value={field} onChange={e=>setField(e.target.value)}>
           {Object.entries(fieldLabels).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>}
@@ -73,7 +78,7 @@ function Review({record,request,onChange}) {
     try{await send('declined');}catch(err){setError(err.message);}finally{setBusy(false);}
   }
   if(mode==='approved')return <TermForm title={renewal?'Review the renewed term':'Verify submitted fields'} vehicle={record.plate}
-    initial={request} previous={renewal?record.terms[0]:null} locked={!renewal} staff
+    initial={request} previous={renewal?record.terms[0]:null} history={record.terms} locked={!renewal} staff
     submitLabel={renewal?'Approve and record renewal':'Confirm approval'} onCancel={()=>setMode('')} onSubmit={fields=>send('approved',fields)}>
     <label>Review note (optional)<input value={note} maxLength="500" onChange={e=>setNote(e.target.value)}/></label></TermForm>;
   return <section className="review-box"><h3>Staff decision</h3>
@@ -85,9 +90,9 @@ function Review({record,request,onChange}) {
           <button type="button" className="secondary" onClick={()=>setMode('')}>Cancel</button></div></form>}
   </section>;
 }
-export function PolicyDetail({record,staff,onBack,onEnrol,onChange}) {
+export function PolicyDetail({record,staff,user,onBack,onEnrol,onChange}) {
   const [busy,setBusy]=useState(false),[error,setError]=useState('');
-  const pending=pendingFor(record);
+  const pending=pendingFor(record),isOwner=record.owner_id===user.id;
   const revision=pending?.id+'-'+(pending?.messages.at(-1)?.id || 0);
   async function renew() {
     setBusy(true);setError('');
@@ -96,21 +101,25 @@ export function PolicyDetail({record,staff,onBack,onEnrol,onChange}) {
   }
   return <section className="card"><button className="link" onClick={onBack}>← All vehicles</button>
     <div className="section-title detail-title"><h2>{record.plate}</h2><span className="chip">{coverage(record.terms)}</span></div>
-    {staff && <p className="muted">Customer · {record.owner_name}</p>}
+    {!isOwner && <p className="muted">Customer · {record.owner_name}</p>}
     {pending && <><div className="inbox"><strong>{kindName[pending.kind]} · {waiting(pending)?'Correction requested':'Awaiting review'}</strong>
       <small>Submitted {timeLabel(pending.created_at)}</small>
       {pending.doc_id ? <Evidence term={pending}/> : <p>Staff can record the new term once the insurer issues the renewed certificate.</p>}
-      {pending.kind==='renewal' && pending.doc_id && <Comparison previous={record.terms[0]} next={pending} draft/>}
+      {pending.kind==='renewal' && pending.doc_id && <Comparison previous={record.terms[0]} next={pending} draft history={record.terms}/>}
     </div>
-      <Conversation key={'conversation'+revision} record={record} request={pending} staff={staff} onChange={onChange}/>
-      {staff && <Review key={'review'+revision} request={pending} record={record} onChange={onChange}/>}</>}
-    {!staff && !pending && <div className="actions">{record.terms.length>0
+      {(isOwner || pending.canReview)?<Conversation key={'conversation'+revision} record={record} request={pending} staff={pending.canReview} onChange={onChange}/>:
+       <><p className="muted">Assigned reviewer · {pending.assignee || 'Awaiting assignment'}</p>{pending.messages.length>0 && <Thread messages={pending.messages}/>}</>}
+      {pending.canReview && <Review key={'review'+revision} request={pending} record={record} onChange={onChange}/>}</>}
+    {(isOwner || record.fleet_role==='manager') && !pending && <div className="actions">{record.terms.length>0
       ? <button className="primary" disabled={busy} onClick={renew}>{busy?'Sending…':'Request renewal'}</button>
-      : <button className="primary" onClick={onEnrol}>Resubmit existing policy</button>}</div>}
+      : isOwner && <button className="primary" onClick={onEnrol}>Resubmit existing policy</button>}</div>}
     {error && <p role="alert" className="error">{error}</p>}
+    {record.terms.some(t=>t.periods?.length) && <section className="cover-timeline"><h3>Cover timeline</h3>
+      {coverSummary(record.terms,currentDate()).map(({kind,period,status})=><p key={kind}><strong>{coverLabel(kind)}</strong> · {status}
+        <small>{dateLabel(period.starts)} – {dateLabel(period.ends)}</small></p>)}</section>}
     <h3 className="subhead">Recorded terms</h3>{record.terms.length===0 && <p className="muted">Staff-approved terms will appear here.</p>}
     {record.terms.map((t,i)=><div className="term" key={t.id}><Evidence term={t} recorded/>
-      {record.terms[i+1] && <Comparison previous={record.terms[i+1]} next={t}/>}</div>)}
+      {record.terms[i+1] && <Comparison previous={record.terms[i+1]} next={t} history={record.terms.slice(i+1)}/>}</div>)}
     <h3 className="subhead">Request history</h3>
     {record.requests.map(r=><details className="history" key={r.id} open={r.status==='declined'?true:undefined}>
       <summary>{kindName[r.kind]} · {stateName[r.status]}<small>{timeLabel(r.created_at)}</small></summary>

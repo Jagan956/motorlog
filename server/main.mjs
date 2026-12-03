@@ -1,3 +1,5 @@
+import {createFleet,listFleets,invite,acceptInvite,linkVehicle,assign} from './fleets.mjs';
+import {evaluationRoutes} from './evaluation.mjs';
 import express from 'express';
 import jwt from 'jsonwebtoken';
 import { resolve } from 'node:path';
@@ -93,18 +95,30 @@ app.post('/api/auth/logout',async (req,res) => {
 });
 app.get('/api/dashboard',auth,async (req,res) => res.json({policies:await dashboard(db,req.user)}));
 app.get('/api/events',auth,live.subscribe);
-const reader = documentRoutes(app,auth,db,docs.files,express,rate('upload',24,3600_000,actor),cfg.hosted ? 1 : 2);
-function finish(res,change,code) {
-  live.publish(change.ownerId);
+const reader = documentRoutes(app,auth,db,docs.files,express,rate('upload',24,3600_000,actor),cfg.hosted ? 1 : 2,docs.pages);
+evaluationRoutes(app,auth,db,docs.files,express,reader,rate('evaluation',120,3600_000,actor));
+app.get('/api/fleets',auth,async(req,res)=>res.json(await listFleets(db,req.user)));
+app.post('/api/fleets',auth,async(req,res)=>res.status(201).json(await createFleet(db,req.user,req.body.name)));
+async function notifyFleet(id) {
+  const members=await db.all('SELECT user_id FROM fleet_members WHERE fleet_id=?',id);
+  live.publishTo(members.map(m=>m.user_id));
+}
+app.post('/api/fleets/:id/invites',auth,async(req,res)=>{await invite(db,req.user,req.params.id,req.body.email);res.sendStatus(204);});
+app.post('/api/fleets/:id/join',auth,async(req,res)=>{await acceptInvite(db,req.user,req.params.id);await notifyFleet(req.params.id);res.sendStatus(204);});
+app.post('/api/fleets/:id/vehicles',auth,async(req,res)=>{await linkVehicle(db,req.user,req.params.id,req.body.policyId);live.publish(req.user.id);await notifyFleet(req.params.id);res.sendStatus(204);});
+app.post('/api/fleets/:id/assign',auth,async(req,res)=>{await assign(db,req.user,req.params.id,req.body.requestId,req.body.userId);await notifyFleet(req.params.id);res.sendStatus(204);});
+async function finish(res,change,code) {
+  const fleet=await db.get('SELECT fleet_id FROM fleet_vehicles WHERE policy_id=?',change.policyId);
+  if(fleet) await notifyFleet(fleet.fleet_id); else live.publish(change.ownerId);
   res.status(code).json({policyId:change.policyId,requestId:change.requestId});
 }
 app.post('/api/policies',auth,async (req,res) => {
   requireValue(req.user.role === 'customer',403,'Customer access required.');
-  await reader.eligible(req.user,req.body?.docId);
-  finish(res,await enrol(db,req.user,req.body),201);
+  const certificate=await reader.eligible(req.user,req.body?.docId);
+  await finish(res,await enrol(db,req.user,req.body,certificate),201);
 });
 app.post('/api/policies/:id/renewals',auth,async (req,res) => {
-  finish(res,await requestRenewal(db,req.user,req.params.id),201);
+  await finish(res,await requestRenewal(db,req.user,req.params.id),201);
 });
 app.post('/api/requests/:id/decision',auth,async (req,res) => {
   const r = await requestForReview(db,req.user,req.params.id);
@@ -115,15 +129,15 @@ app.post('/api/requests/:id/decision',auth,async (req,res) => {
     certificate = await reader.eligible(req.user,id,id === r.doc_id);
     if (r.kind === 'renewal') await requireNewCertificate(docs.files,db,certificate,r.policy_id);
   }
-  finish(res,await decide(db,req.user,r.id,req.body,certificate),200);
+  await finish(res,await decide(db,req.user,r.id,req.body,certificate),200);
 });
 app.post('/api/requests/:id/corrections',auth,async (req,res) => {
   const fields = req.body?.fields;
+  let certificate;
   if (fields) {
-    requireValue(req.user.role === 'customer',403,'Only the customer can submit corrected details here.');
-    await reader.eligible(req.user,fields.docId);
+    certificate=await reader.eligible(req.user,fields.docId);
   }
-  finish(res,await correction(db,req.user,req.params.id,req.body),201);
+  await finish(res,await correction(db,req.user,req.params.id,req.body,certificate),201);
 });
 app.get('/api/review/accuracy',auth,async (req,res) => {
   requireValue(req.user.role === 'staff',403,'Staff access required.');
@@ -131,13 +145,14 @@ app.get('/api/review/accuracy',auth,async (req,res) => {
   res.json({fields:accuracy(rows),ocr:accuracy(rows,'ocr'),pdf:accuracy(rows,'pdf')});
 });
 app.get('/api/terms/:id/reminder.ics',auth,async (req,res) => {
-  const ics = await reminder(db,req.user,req.params.id);
+  const ics = await reminder(db,req.user,req.params.id,req.query.cover);
   res.attachment('motorlog-'+req.params.id+'-expiry.ics').type('text/calendar; charset=utf-8').send(ics);
 });
 app.get('/api/recalls',auth,rate('recalls',30,600_000,actor),async (req,res) => {
   res.json(await lookupRecalls(req.query));
 });
 app.use('/api',(req,res,next) => next(new Problem(404,'API route unavailable.')));
+app.get('/evaluation/:id',(req,res)=>res.sendFile(resolve('dist/index.html')));
 app.use(express.static(resolve('dist'),{maxAge:0}));
 app.use((err,req,res,next) => {
   if (res.headersSent) return next(err);

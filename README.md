@@ -2,7 +2,7 @@
 
 ## Update your existing Render service from a Mac
 
-Double-click `MotorLog-Updated.zip` in Finder. Open the extracted **MotorLog** folder and upload its contents to the same GitHub branch and directory that your running Render service uses. The guide walks through the browser steps. [Update MotorLog on Render](DEPLOY-RENDER.md)
+Open the ZIP in Finder. The `MotorLog` folder contains the source. The accompanying Git bundle lets you update the existing GitHub branch from a browser terminal. [Mac and Render deployment instructions](DEPLOY-RENDER.md)
 
 ## Using the update
 
@@ -17,6 +17,25 @@ Double-click `MotorLog-Updated.zip` in Finder. Open the extracted **MotorLog** f
 | Monitor OCR and learn from reviews | Staff open **OCR accuracy** for correct, corrected and missing counts per field. Filter by scanned OCR or embedded PDF text. The full view includes missing fields from mixed-source files. Checking and approving all six fields records one set of labels for that submission. The model uses aggregated staff-confirmed labels, reading method, confidence band and value format. Hints appear on matching certificates when a field has at least five confirmed reads, two corrections and a sufficiently high estimated correction rate. |
 
 Older accounts, sessions, requests, terms and files keep their IDs. Historical approvals start with no training labels. On first use, the reader rechecks older uploads against the new document rules. For a flagged certificate on a pending request, staff can request a replacement and the customer can attach it to their reply.
+
+## Cover dates, resumable submissions and fleet reviews
+
+**Record each cover.** In the policy form, open **Dates for each cover**. Select own damage, third-party liability, personal accident or add a named cover printed on the certificate. Check each start and expiry. A supported printed date pair is suggested automatically. For other layouts, copy the dates, choose **Mark date on page**, then drag around the printed date. You can also search its wording and use the highlighted passage. Staff confirm a source for both dates before approving. Click a date in a recorded term to reopen that part of the certificate.
+
+A rider can renew own damage while third-party liability continues. Overlap is checked within each named cover. The comparison shows other active covers, the watchlist follows each expiry, and each named cover has a calendar download with a seven-day alert. Older terms retain their recorded whole-policy dates. Their individual cover dates are unknown until documented on a certificate.
+
+**Resume an accepted upload.** A customer starts under **Policies → Add existing policy**. Once the certificate passes the reader, its draft appears under **Submission progress**. Form changes save to SQL. **Save progress** confirms the latest edit. After a connection loss, reopen the saved draft or open the submitted request shown there. A repeated submission uses the same request. If the file transfer stopped before acceptance, choose the file again. A marksheet is flagged before its bytes or a draft are saved.
+
+**Manage company vehicles.** A customer chooses **Fleets → Create a fleet**. The creator manages the company. Use **Invite reviewer by email** for a colleague's verified sign-in address, then ask them to open **Fleets → Accept invitation**. To add a vehicle, submit it as its owner and choose **Share with fleet**. Select a reviewer for the pending request. Only its assigned fleet reviewer can approve, and the owner cannot review their own vehicle. The fleet view shows overdue and upcoming covers, open requests, assignments and who completed the last decision. Members can open company certificates. Personal vehicles continue to use the existing staff desk.
+
+**Search the original wording.** Open **Preview certificate**, type a question such as “Where does my policy mention theft?” and choose **Find wording**. A result quotes text from the original page and highlights it. **Search remaining pages** continues after a match. Search can reach pages beyond the first three used for admission. English scan pages use OCR. If nothing matches, the screen reports that outcome. Read the surrounding text for exclusions and conditions.
+
+## Measure the reader on real documents
+
+1. Sign in using the existing staff email and open **AI evaluation**. Use documents you have permission to test and keep the originals privately. Keep rescans and copies of the same policy in the same set. Before tuning, reserve part of that set under **Set aside a private test document**. MotorLog stores a fingerprint to enforce the split.
+2. Open **Start an evaluation**, give it a name and choose **Development documents** for tuning or **Held-out documents** for final measurement. The run takes a snapshot of the review model. Only reserved documents can enter a held-out run. Its files do not supply training examples.
+3. Choose the actual document type before evaluation. For a genuine policy, enter the values you verified on the original. Leave an unknown field empty to exclude it from field scoring. Submit the private file. Evaluation reads it temporarily and stores the classification outcome and per-field counts. It creates no customer upload or policy.
+4. Review the number of genuine policies rejected, marksheets accepted, other documents accepted, incorrect readings flagged, and total hints. Each document counts once per run. The results start empty. When ready, use **Publish aggregate counts** on a held-out run. Its public link includes totals and sample size. Files, policy values and customer names stay out of the report.
 
 ## Local Windows installation
 

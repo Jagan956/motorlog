@@ -27,7 +27,7 @@ export function plate(value) {
     400, 'Copy the letters and numbers from the vehicle registration.');
   return input;
 }
-function dateOnly(value, label) {
+export function dateOnly(value, label) {
   requireValue(typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value), 400, 'Enter ' + label + '.');
   const time = new Date(value + 'T00:00:00Z');
   requireValue(Number.isFinite(time.getTime()) && time.toISOString().slice(0,10) === value,
